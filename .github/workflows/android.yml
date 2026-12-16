@@ -24,7 +24,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -39,13 +39,6 @@ jobs:
       - name: Build APK
         run: |
           cd project/MateBrowser
-
-          echo "Java version:"
-          java -version
-
-          echo "Gradle version:"
-          gradle --version
-
           gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
