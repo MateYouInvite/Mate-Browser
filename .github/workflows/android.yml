@@ -34,7 +34,6 @@ jobs:
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
           fi
 
-           
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -42,27 +41,60 @@ jobs:
 
       - name: Extract project
         run: |
+          echo "Checking archive..."
+          ls -lah
+
           mkdir -p project
           unzip -o MateBrowser-1.0.0-beta01.zip -d project
 
-      - name: Verify project
+          echo "Extracted files:"
+          find project -maxdepth 4 -type f | head -100
+
+      - name: Find project
+        id: find-project
         run: |
-          echo "Project files:"
-          ls -la project/MateBrowser
+          SETTINGS_FILE=$(find project -name settings.gradle.kts -type f | head -1)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle.kts not found!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          if [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; then
+            echo "ERROR: Root build.gradle.kts not found!"
+            exit 1
+          fi
+
+          if [ ! -d "$PROJECT_DIR/app" ]; then
+            echo "ERROR: app directory not found!"
+            exit 1
+          fi
+
+      - name: Verify environment
+        run: |
           echo "Java:"
           java -version
+
           echo "Gradle:"
           gradle --version
 
+          echo "Android SDK:"
+          echo "$ANDROID_HOME"
+
       - name: Build APK
         run: |
-          cd project/MateBrowser
+          cd "${{ steps.find-project.outputs.project_dir }}"
           gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: MateBrowser-1.0.0-beta01-APK
-          path: project/MateBrowser/**/build/outputs/apk/**/*.apk
+          path: ${{ steps.find-project.outputs.project_dir }}/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
