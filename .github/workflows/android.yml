@@ -23,36 +23,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Extract Mate Browser
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+
+      - name: Extract project
         run: |
           mkdir -p project
           unzip -o MateBrowser-1.0.0-beta01.zip -d project
 
       - name: Build APK
-        shell: bash
         run: |
-          WRAPPER=$(find project -type f -name gradlew -print -quit)
+          cd project/MateBrowser
 
-          if [ -z "$WRAPPER" ]; then
-            echo "ERROR: gradlew not found!"
-            echo "Archive contents:"
-            find project -maxdepth 4 -type f | head -100
-            exit 1
-          fi
+          echo "Java version:"
+          java -version
 
-          PROJECT_DIR=$(dirname "$WRAPPER")
-          cd "$PROJECT_DIR"
+          echo "Gradle version:"
+          gradle --version
 
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: MateBrowser-1.0.0-beta01-APK
-          path: project/**/build/outputs/apk/**/*.apk
+          path: project/MateBrowser/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
