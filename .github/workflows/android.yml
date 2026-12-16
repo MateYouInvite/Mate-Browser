@@ -86,6 +86,20 @@ jobs:
           echo "Android SDK:"
           echo "$ANDROID_HOME"
 
+      - name: Debug Kotlin sources
+        run: |
+          echo "Searching for takeLast:"
+          grep -Rn "takeLast" project --include="*.kt" || true
+
+          echo "Searching for MutableSet:"
+          grep -Rn "MutableSet" project --include="*.kt" || true
+
+          echo "MainActivity files:"
+          find project -name "MainActivity.kt"
+
+          echo "Package declarations:"
+          grep -Rn "^package " project --include="*.kt" | head -50
+     
       - name: Build APK
         run: |
           cd "${{ steps.find-project.outputs.project_dir }}"
