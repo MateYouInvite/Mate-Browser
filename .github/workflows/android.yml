@@ -8,16 +8,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mate-browser-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract project
-        run: unzip -o Mate-Browser-0.1.0.zip -d source
+      - name: Extract project when uploaded as ZIP
+        shell: bash
+        run: |
+          ZIP=Mate-Browser-0.2.0.zip
+          if [ -f "$ZIP" ]; then
+            unzip -q "$ZIP" -d source
+            test -f source/settings.gradle.kts
+            test -f source/app/build.gradle.kts
+            echo "PROJECT_DIR=source" >> "$GITHUB_ENV"
+          elif [ -f settings.gradle.kts ] && [ -f app/build.gradle.kts ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            echo "::error::Upload Mate-Browser-0.2.0.zip to the repository root."
+            exit 1
+          fi
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -29,22 +46,59 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: '17093898'
+          packages: 'platform-tools'
 
-      - name: Install SDK
+      - name: Install SDK packages
         run: sdkmanager 'platforms;android-37.2' 'build-tools;36.0.0'
 
-      - name: Setup Gradle
+      - name: Gradle and dependency cache
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.5.0'
 
-      - name: Build APK
-        working-directory: source
-        run: gradle :app:assembleDebug --stacktrace --build-cache --parallel
+      - name: Build separate APKs
+        run: gradle -p "$PROJECT_DIR" :app:assembleDebug --stacktrace --build-cache --parallel
 
-      - name: Upload APK
+      - name: Verify architecture and print APK sizes
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os, pathlib, zipfile
+          root = pathlib.Path(os.environ["PROJECT_DIR"])/"app/build/outputs/apk/debug"
+          abis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+          for abi in abis:
+              apk = root/f"app-{abi}-debug.apk"
+              if not apk.is_file():
+                  raise SystemExit(f"APK missing: {apk}")
+              with zipfile.ZipFile(apk) as z:
+                  native = {n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
+                  if native != {abi}:
+                      raise SystemExit(f"Wrong native libraries in {apk}: {native}")
+                  if not any(n.startswith(f"lib/{abi}/") and n.endswith("libxul.so") for n in z.namelist()):
+                      raise SystemExit(f"Gecko engine missing from {apk}")
+              print(f"{abi}: {apk.stat().st_size/1024/1024:.1f} MiB")
+          PYTHON
+
+      - name: APK · ARM64 (most Android phones)
         uses: actions/upload-artifact@v4
         with:
-          name: mate-browser-debug
-          path: source/app/build/outputs/apk/debug/*.apk
+          name: mate-browser-arm64-v8a
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: APK · ARM 32-bit
+        uses: actions/upload-artifact@v4
+        with:
+          name: mate-browser-armeabi-v7a
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: APK · x86_64
+        uses: actions/upload-artifact@v4
+        with:
+          name: mate-browser-x86_64
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-x86_64-debug.apk
+          compression-level: 0
           if-no-files-found: error
