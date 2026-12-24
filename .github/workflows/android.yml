@@ -23,18 +23,15 @@ jobs:
       - name: Extract project when uploaded as ZIP
         shell: bash
         run: |
-          ZIP=Mate-Browser-1.0.0-Alpha.zip
-          if [ -f "$ZIP" ]; then
-            unzip -q "$ZIP" -d source
-            test -f source/settings.gradle.kts
-            test -f source/app/build.gradle.kts
-            echo "PROJECT_DIR=source" >> "$GITHUB_ENV"
-          elif [ -f settings.gradle.kts ] && [ -f app/build.gradle.kts ]; then
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-          else
-            echo "::error::Upload Mate-Browser-1.0.0-Alpha.zip to the repository root."
+          ZIP=mate-browser.zip
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Upload mate-browser.zip to the repository root."
             exit 1
           fi
+          unzip -q "$ZIP" -d source
+          test -f source/settings.gradle.kts
+          test -f source/app/build.gradle.kts
+          echo "PROJECT_DIR=source" >> "$GITHUB_ENV"
 
       - name: Setup Java
         uses: actions/setup-java@v4
